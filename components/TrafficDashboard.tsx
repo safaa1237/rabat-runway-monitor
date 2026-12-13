@@ -12,13 +12,16 @@ export default function TrafficDashboard() {
     let timer: ReturnType<typeof setTimeout>;
     const controller = new AbortController();
     async function refresh() {
+      let retryMs = 30000;
       try {
         const response = await fetch('/api/flights', { cache: 'no-store', signal: controller.signal });
-        const body = await response.json();
+        const retryAfter = Number(response.headers.get('Retry-After'));
+        if (Number.isFinite(retryAfter) && retryAfter > 0) retryMs = Math.max(30000, retryAfter * 1000);
+        const body = await response.json().catch(() => ({ error: `Flight API returned HTTP ${response.status}. Check the Vercel function logs.` }));
         if (!response.ok) throw new Error(body.error ?? 'Unable to load flight data.');
         if (!stopped) { setSnapshot(body); setError(null); }
       } catch (e) { if (!stopped) setError(e instanceof Error ? e.message : 'Unable to load flight data.'); }
-      finally { if (!stopped) timer = setTimeout(refresh, 30000); }
+      finally { if (!stopped) timer = setTimeout(refresh, retryMs); }
     }
     refresh();
     return () => { stopped = true; controller.abort(); clearTimeout(timer); };

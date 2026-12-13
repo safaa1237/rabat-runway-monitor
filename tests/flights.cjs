@@ -4,7 +4,7 @@ const ts = require('typescript');
 const vm = require('node:vm');
 function load(path, imports = {}, globals = {}) {
   const exports = {};
-  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports, require: name => imports[name], process: { env: {} }, Response, URL, URLSearchParams, AbortSignal, ...globals });
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports, require: name => imports[name], process: { env: {} }, Error, Response, URL, URLSearchParams, AbortSignal, ...globals });
   return exports;
 }
 const airport = load('lib/airport.ts');
@@ -49,5 +49,12 @@ assert.equal(flights.normalizeFlights([Object.assign([...row], { 6: airport.AIRP
   const response = await failed.GET();
   assert.equal(response.status, 502);
   assert.ok(!(await response.text()).includes('private details'));
+  const timeoutRoute = load('app/api/flights/route.ts', { '@/lib/flights': flights }, { console: { warn() {} }, fetch: async () => { const error = new Error('secret upstream details'); error.name = 'TimeoutError'; throw error; } });
+  const timedOut = await timeoutRoute.GET();
+  assert.equal(timedOut.status, 504);
+  assert.equal((await timedOut.json()).code, 'OPENSKY_TIMEOUT');
+  const forbidden = load('app/api/flights/route.ts', { '@/lib/flights': flights }, { fetch: async () => new Response('private response', { status: 403 }) });
+  const denied = await forbidden.GET();
+  assert.equal((await denied.json()).code, 'OPENSKY_ACCESS_DENIED');
   console.log('Passed: radius filtering, validation, colors, anonymous access, request coalescing, caching, sanitized upstream failure.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -5,12 +5,14 @@ import {
 } from "@/lib/flights";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 45;
 type Feed = {
   snapshot?: FlightSnapshot;
   pending?: Promise<FlightSnapshot>;
   retryAt: number;
   error?: string;
   status?: number;
+  code?: string;
   token?: string;
   tokenExpiresAt?: number;
 };
@@ -22,8 +24,26 @@ class FeedError extends Error {
     message: string,
     public status = 502,
     public retrySeconds = 30,
+    public code = "UPSTREAM_ERROR",
   ) {
     super(message);
+  }
+}
+async function openSkyFetch(stage: 'authentication' | 'positions', url: string | URL, options: RequestInit) {
+  try {
+    return await fetch(url, { ...options, signal: AbortSignal.timeout(15000) });
+  } catch (error) {
+    const name = error instanceof Error ? error.name : '';
+    const timeout = name === 'TimeoutError' || name === 'AbortError';
+    const cause = error && typeof error === 'object' && 'cause' in error ? error.cause : undefined;
+    const networkCode = cause && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string' ? cause.code : undefined;
+    // Do not log request headers, tokens, credentials, or upstream bodies.
+    console.warn('OpenSky request failed', { stage, timeout, networkCode });
+    throw new FeedError(
+      timeout ? `OpenSky ${stage} request timed out. If this works locally but fails on Vercel, the hosting network may be blocked by OpenSky.` : `Could not connect to OpenSky ${stage} service. Check the hosting network and OpenSky availability.`,
+      timeout ? 504 : 502, 60,
+      timeout ? 'OPENSKY_TIMEOUT' : 'OPENSKY_NETWORK_ERROR',
+    );
   }
 }
 async function accessToken(): Promise<string | null> {
@@ -32,11 +52,12 @@ async function accessToken(): Promise<string | null> {
   if (!clientId && !clientSecret) return null;
   if (!clientId || !clientSecret)
     throw new FeedError(
-      "Set both OPENSKY_CLIENT_ID and OPENSKY_CLIENT_SECRET in .env.local.",
+      "Set both OPENSKY_CLIENT_ID and OPENSKY_CLIENT_SECRET in Vercel Environment Variables (or .env.local for local development), then redeploy.",
       503,
     );
   if (feed.token && (feed.tokenExpiresAt ?? 0) > Date.now()) return feed.token;
-  const response = await fetch(
+  const response = await openSkyFetch(
+    "authentication",
     "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token",
     {
       method: "POST",
@@ -52,7 +73,10 @@ async function accessToken(): Promise<string | null> {
   );
   if (!response.ok)
     throw new FeedError(
-      "OpenSky authentication failed. Check your API client credentials.",
+      response.status === 400 || response.status === 401
+        ? "OpenSky rejected the API client credentials. Check OPENSKY_CLIENT_ID and OPENSKY_CLIENT_SECRET in Vercel and redeploy."
+        : `OpenSky authentication service returned HTTP ${response.status}.`,
+      502, 60, "OPENSKY_AUTH_ERROR",
     );
   const body = await response.json();
   if (
@@ -77,7 +101,7 @@ async function fetchSnapshot(): Promise<FlightSnapshot> {
     url.searchParams.set(key, value);
   const headers: Record<string, string> = { Accept: "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await fetch(url, {
+  const response = await openSkyFetch("positions", url, {
     headers,
     cache: "no-store",
     signal: AbortSignal.timeout(15000),
@@ -102,7 +126,12 @@ async function fetchSnapshot(): Promise<FlightSnapshot> {
     );
   }
   if (!response.ok)
-    throw new FeedError("OpenSky Network is temporarily unavailable.");
+    throw new FeedError(
+      response.status === 403
+        ? "OpenSky denied access (HTTP 403). The account or hosting network may be restricted."
+        : `OpenSky flight positions returned HTTP ${response.status}.`,
+      502, 60, response.status === 403 ? 'OPENSKY_ACCESS_DENIED' : 'OPENSKY_HTTP_ERROR',
+    );
   const body: unknown = await response.json();
   if (
     !body ||
@@ -125,6 +154,7 @@ export async function GET() {
         feed.snapshot = snapshot;
         feed.error = undefined;
         feed.status = undefined;
+        feed.code = undefined;
         feed.retryAt = Date.now() + 30000;
         return snapshot;
       })
@@ -134,6 +164,7 @@ export async function GET() {
             ? error.message
             : "Unable to reach OpenSky Network. Retrying shortly.";
         feed.status = error instanceof FeedError ? error.status : 502;
+        feed.code = error instanceof FeedError ? error.code : "UPSTREAM_ERROR";
         feed.retryAt =
           Date.now() +
           (error instanceof FeedError ? error.retrySeconds : 30) * 1000;
@@ -152,7 +183,7 @@ export async function GET() {
   }
   if (feed.error)
     return Response.json(
-      { error: feed.error, code: "UPSTREAM_ERROR" },
+      { error: feed.error, code: feed.code ?? "UPSTREAM_ERROR" },
       {
         status: feed.status ?? 502,
         headers: {

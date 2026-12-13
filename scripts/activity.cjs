@@ -23,6 +23,7 @@ function update(state, flights, now) {
     active.add(f.id);
     let visit = state.visits.find(v => v.aircraft === f.id && v.status === 'Active');
     if (visit && (visit.day !== day || observed - Date.parse(visit.lastObserved) > 60000)) { visit.status = 'Tracking gap'; visit = null; }
+    if (!visit && !(Number.isFinite(f.verticalSpeed) && f.verticalSpeed < 0)) continue;
     if (!visit) {
       visit = { id: `${f.id}-${observed}`, day, aircraft: f.id, callsign: f.callsign, registration: f.registration, firstObserved: f.observedAt, lastObserved: f.observedAt, estimatedSeconds: 0, status: 'Active', altitudeFt: f.altitude, speedKt: f.speed, latitude: f.latitude, longitude: f.longitude, distanceNm: f.distanceNm };
       state.visits.push(visit);

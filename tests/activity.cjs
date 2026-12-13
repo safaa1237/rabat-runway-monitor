@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { update, csv } = require('../scripts/activity.cjs');
 const t = Date.parse('2026-12-13T12:00:00Z');
-const f = { id: 'abc', callsign: '=TEST', registration: null, altitude: 2999, distanceNm: 2, speed: 90, latitude: 34, longitude: -6, observedAt: new Date(t).toISOString() };
+const f = { id: 'abc', callsign: '=TEST', registration: null, altitude: 2999, distanceNm: 2, speed: 90, verticalSpeed: -500, latitude: 34, longitude: -6, observedAt: new Date(t).toISOString() };
 const state = { visits: [] };
 update(state, [f], t); assert.equal(state.visits[0].estimatedSeconds, 0);
 update(state, [{ ...f, observedAt: new Date(t+30000).toISOString() }], t+30000); assert.equal(state.visits[0].estimatedSeconds, 30);
@@ -26,3 +26,16 @@ update(stopped, [{ ...f, speed: null, observedAt: new Date(t+120000).toISOString
 assert.notEqual(stopped.visits[1].status, 'Active');
 assert.equal(stopped.visits[1].estimatedSeconds, 0);
 console.log('Passed: zero-speed closure, no parked visits, movement restarts, missing speed.');
+
+const descending = { visits: [] };
+update(descending, [{ ...f, verticalSpeed: 500 }], t);
+assert.equal(descending.visits.length, 0);
+update(descending, [{ ...f, verticalSpeed: 0 }], t);
+assert.equal(descending.visits.length, 0);
+update(descending, [f], t);
+assert.equal(descending.visits.length, 1);
+update(descending, [{ ...f, verticalSpeed: 0, observedAt: new Date(t+20000).toISOString() }], t+20000);
+assert.equal(descending.visits[0].estimatedSeconds, 20);
+update(descending, [{ ...f, verticalSpeed: 0, speed: 0, observedAt: new Date(t+40000).toISOString() }], t+40000);
+assert.equal(descending.visits[0].status, 'Stopped (0 kt)');
+console.log('Passed: descent required to start, level flight continues visit, zero speed ends it.');

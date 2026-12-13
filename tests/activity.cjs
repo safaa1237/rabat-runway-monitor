@@ -1,0 +1,28 @@
+const assert = require('node:assert/strict');
+const { update, csv } = require('../scripts/activity.cjs');
+const t = Date.parse('2026-12-13T12:00:00Z');
+const f = { id: 'abc', callsign: '=TEST', registration: null, altitude: 2999, distanceNm: 2, speed: 90, latitude: 34, longitude: -6, observedAt: new Date(t).toISOString() };
+const state = { visits: [] };
+update(state, [f], t); assert.equal(state.visits[0].estimatedSeconds, 0);
+update(state, [{ ...f, observedAt: new Date(t+30000).toISOString() }], t+30000); assert.equal(state.visits[0].estimatedSeconds, 30);
+update(state, [{ ...f, observedAt: new Date(t+30000).toISOString() }], t+40000); assert.equal(state.visits[0].estimatedSeconds, 30);
+update(state, [{ ...f, altitude: 3000 }], t+60000); assert.notEqual(state.visits[0].status, 'Active');
+update(state, [{ ...f, observedAt: new Date(t+90000).toISOString() }], t+90000); assert.equal(state.visits.length, 2);
+update(state, [{ ...f, observedAt: new Date(t+200000).toISOString() }], t+200000); assert.equal(state.visits.length, 3); assert.equal(state.visits[1].status, 'Tracking gap');
+assert.ok(csv(state.visits).includes("'=TEST"));
+console.log('Passed: threshold, duration, duplicate timestamps, exits, re-entry, gaps, CSV formula escaping.');
+
+const stopped = { visits: [] };
+update(stopped, [f], t);
+update(stopped, [{ ...f, speed: 0, observedAt: new Date(t+30000).toISOString() }], t+30000);
+assert.equal(stopped.visits[0].status, 'Stopped (0 kt)');
+assert.equal(stopped.visits[0].estimatedSeconds, 30);
+assert.equal(stopped.visits[0].speedKt, 0);
+update(stopped, [{ ...f, speed: 0, observedAt: new Date(t+60000).toISOString() }], t+60000);
+assert.equal(stopped.visits.length, 1);
+update(stopped, [{ ...f, observedAt: new Date(t+90000).toISOString() }], t+90000);
+assert.equal(stopped.visits.length, 2);
+update(stopped, [{ ...f, speed: null, observedAt: new Date(t+120000).toISOString() }], t+120000);
+assert.notEqual(stopped.visits[1].status, 'Active');
+assert.equal(stopped.visits[1].estimatedSeconds, 0);
+console.log('Passed: zero-speed closure, no parked visits, movement restarts, missing speed.');

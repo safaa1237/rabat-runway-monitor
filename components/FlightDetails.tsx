@@ -1,8 +1,8 @@
-import { flightStatus, type Flight } from '@/lib/flights';
+import { flightColorClass, flightStatus, type Flight } from '@/lib/flights';
 
 export default function FlightDetails({ flight, stale }: { flight: Flight; stale: boolean }) {
   const status = flightStatus(flight.verticalSpeed);
-  const statusClass = status === 'Descending' ? 'descending' : status === 'Climbing' ? 'climbing' : '';
+  const statusClass = flightColorClass(flight);
   const positionTime = flight.observedAt ? new Date(flight.observedAt).toISOString().slice(11, 19) + ' UTC' : 'Unavailable';
   return <div className="flight-details">
     <div className="flight-details-heading"><strong>{flight.callsign}</strong><span className={statusClass}>{status}</span></div>

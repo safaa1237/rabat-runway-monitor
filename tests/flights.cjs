@@ -42,3 +42,8 @@ assert.equal(flights.normalizeFlights([{ ...row, lat: airport.AIRPORT.latitude +
   assert.ok(!(await response.text()).includes('private details'));
   console.log('Passed: adsb.fi normalization, radius, units, colors, empty feed, coalescing, caching and rate-limit handling.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
+
+assert.equal(flights.flightColorClass({ altitude: 5999, verticalSpeed: -100 }), 'descending');
+assert.equal(flights.flightColorClass({ altitude: 6000, verticalSpeed: -100 }), '');
+assert.equal(flights.flightColorClass({ altitude: null, verticalSpeed: -100 }), '');
+assert.equal(flights.flightColorClass({ altitude: 7000, verticalSpeed: 100 }), 'climbing');

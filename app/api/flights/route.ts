@@ -12,7 +12,7 @@ async function refresh() {
     if (!response.ok) {
       feed.status = response.status === 429 ? 429 : 502;
       const retry = Number(response.headers.get('Retry-After'));
-      if (Number.isFinite(retry) && retry > 0) feed.retryAt = Date.now() + Math.max(30, retry) * 1000;
+      if (Number.isFinite(retry) && retry > 0) feed.retryAt = Date.now() + Math.max(20, retry) * 1000;
       throw new Error(response.status === 429 ? 'adsb.fi rate limit reached. Retrying shortly.' : `adsb.fi returned HTTP ${response.status}. Retrying shortly.`);
     }
     const body = await response.json();
@@ -23,7 +23,7 @@ async function refresh() {
   } catch (error) {
     feed.error = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError') ? 'adsb.fi request timed out. Retrying shortly.' : error instanceof Error && !['TypeError', 'SyntaxError'].includes(error.name) ? error.message : 'Unable to reach adsb.fi. Retrying shortly.';
     feed.status ??= 502;
-  } finally { feed.retryAt = Math.max(feed.retryAt, Date.now() + 30000); }
+  } finally { feed.retryAt = Math.max(feed.retryAt, Date.now() + 20000); }
 }
 export async function GET() {
   if (Date.now() >= feed.retryAt && !feed.pending) feed.pending = refresh().finally(() => { feed.pending = undefined; });

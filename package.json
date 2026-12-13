@@ -10,7 +10,8 @@
     "build": "next build",
     "start": "next start --hostname 127.0.0.1",
     "typecheck": "tsc --noEmit",
-    "test": "node tests/flights.cjs"
+    "test": "node tests/flights.cjs && node tests/activity.cjs",
+    "collect": "node scripts/collect.cjs"
   },
   "dependencies": {
     "next": "^16.0.0",

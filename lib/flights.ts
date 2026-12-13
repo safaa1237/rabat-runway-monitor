@@ -30,3 +30,9 @@ export function normalizeFlights(rows: unknown[], now = Date.now()): Flight[] {
       observedAt: seen === null || seen < 0 ? null : new Date(now - seen * 1000).toISOString() }];
   });
 }
+
+export function flightColorClass(flight: Pick<Flight, 'altitude' | 'verticalSpeed'>) {
+  if (flight.verticalSpeed !== null && flight.verticalSpeed > 0) return 'climbing';
+  if (flight.verticalSpeed !== null && flight.verticalSpeed < 0 && flight.altitude !== null && flight.altitude < 6000) return 'descending';
+  return '';
+}

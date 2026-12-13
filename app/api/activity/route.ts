@@ -24,6 +24,17 @@ export async function GET(request: Request) {
     return Response.json({ ...state, visits: state.visits.filter((v: { day: string }) => v.day === day) }, { headers });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return Response.json({ visits: [], lastCollectedAt: null, error: 'No records yet. Start npm run collect in a separate terminal.' }, { status: url.searchParams.get('format') === 'csv' ? 404 : 200, headers });
-    return Response.json({ error: process.env.MONGODB_URI ? 'Unable to connect to Atlas. Check server credentials and Atlas network access.' : 'Unable to read local activity file.' }, { status: 500, headers });
+    const failure = error as { name?: string; code?: number | string; cause?: { code?: string } };
+    const code = failure.code === 18 ? 'ATLAS_AUTH_FAILED' : failure.code === 13 ? 'ATLAS_PERMISSION_DENIED' : failure.name === 'MongoParseError' ? 'ATLAS_INVALID_URI' : failure.name === 'MongoServerSelectionError' ? 'ATLAS_NETWORK_TIMEOUT' : ['ENOTFOUND', 'ESERVFAIL', 'ECONNREFUSED'].includes(String(failure.code)) ? 'ATLAS_DNS_OR_NETWORK' : 'ATLAS_READ_FAILED';
+    const messages: Record<string, string> = {
+      ATLAS_AUTH_FAILED: 'Atlas rejected the credentials. Check the Production MONGODB_URI and redeploy.',
+      ATLAS_PERMISSION_DENIED: 'Atlas connected but the database user cannot read this database. Check MONGODB_DB and user roles.',
+      ATLAS_INVALID_URI: 'The deployed MONGODB_URI format is invalid. Copy the full URI without surrounding quotes and redeploy.',
+      ATLAS_NETWORK_TIMEOUT: 'Atlas connection timed out. Check Atlas Network Access for the Vercel deployment and cluster availability.',
+      ATLAS_DNS_OR_NETWORK: 'Atlas hostname could not be reached. Check the cluster hostname in MONGODB_URI and cluster availability.',
+      ATLAS_READ_FAILED: 'Unable to read Atlas records. Check the Vercel function logs for the sanitized error type.',
+    };
+    console.warn('Activity storage failure', { name: failure.name, code: failure.code, category: code });
+    return Response.json({ error: process.env.MONGODB_URI ? messages[code] : 'Unable to read local activity file.', code }, { status: 500, headers });
   }
 }

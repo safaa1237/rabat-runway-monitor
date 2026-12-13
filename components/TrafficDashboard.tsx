@@ -34,11 +34,11 @@ export default function TrafficDashboard() {
       <div className="map-footer"><span><i className="legend-circle" />65 NM boundary</span><span className="flight-legend"><b className="descending">✈ Descending</b><b className="climbing">✈ Climbing</b><b>✈ Level / unknown</b></span></div>
     </div>
     <aside><div className="side-heading"><span className="eyebrow">AIRCRAFT</span><span className="badge muted">{flights.length} in range</span></div>
-      <div aria-live="polite">{snapshot?.access === 'anonymous' && <p className="feed-note">Anonymous access: limited daily quota. Add OpenSky credentials for continuous 30-second updates.</p>}{error && <p className="feed-error" role="status">{error}{snapshot && ' Showing last received positions.'}</p>}
-      {!error && !snapshot && <p className="feed-note">Connecting to OpenSky Network…</p>}
+      <div aria-live="polite">{error && <p className="feed-error" role="status">{error}{snapshot && ' Showing last received positions.'}</p>}
+      {!error && !snapshot && <p className="feed-note">Connecting to adsb.fi…</p>}
       {snapshot && !flights.length && !error && <p className="feed-note">No aircraft reported within 65 NM.</p>}</div>
       <div className="flight-list">{flights.map(flight => <button key={flight.id} className={`flight-row ${selected === flight.id ? 'selected' : ''}`} onClick={() => setSelected(flight.id)}><span><strong>{flight.callsign}</strong><small>{flight.registration ?? 'Registration unavailable'} · {flight.distanceNm.toFixed(1)} NM</small></span><span className={flight.verticalSpeed === null ? '' : flight.verticalSpeed < 0 ? 'descending' : flight.verticalSpeed > 0 ? 'climbing' : ''}>{flightStatus(flight.verticalSpeed)}<small>{flight.altitude === null ? 'Altitude unknown' : `${flight.altitude.toLocaleString()} ft`}</small></span></button>)}</div>
-      <div className="airport-details"><h3>OpenSky Network flight positions</h3><p className="feed-note">All aircraft reported within 65 NM, including overflights. Colors use reported vertical speed at every altitude.</p><p className="feed-note">{snapshot ? `Last received: ${new Date(snapshot.fetchedAt).toLocaleTimeString()}` : 'Waiting for the first update.'}</p></div>
+      <div className="airport-details"><h3>Flight positions · <a href="https://adsb.fi" target="_blank" rel="noreferrer">adsb.fi</a></h3><p className="feed-note">All aircraft reported within 65 NM, including overflights. Colors use reported vertical speed at every altitude.</p><p className="feed-note">{snapshot ? `Last received: ${new Date(snapshot.fetchedAt).toLocaleTimeString()}` : 'Waiting for the first update.'}</p></div>
     </aside>
   </section>;
 }
